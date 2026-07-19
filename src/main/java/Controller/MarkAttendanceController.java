@@ -82,6 +82,7 @@ public class MarkAttendanceController implements Initializable {
     private volatile boolean isCameraActive = false;
     private Java2DFrameConverter converter = new Java2DFrameConverter();
     private boolean isSessionActive = false;
+    private final MultiFormatReader qrReader = new MultiFormatReader();
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
@@ -110,6 +111,7 @@ public class MarkAttendanceController implements Initializable {
                 }
                 grabber.start();
                 isCameraActive = true;
+                int frameCounter = 0;
 
                 while (isCameraActive) {
                     Frame frame = grabber.grab();
@@ -121,11 +123,12 @@ public class MarkAttendanceController implements Initializable {
                     Image fxImage = SwingFXUtils.toFXImage(bufferedImage, null);
                     Platform.runLater(() -> camView.setImage(fxImage));
 
-                    if (isSessionActive) {
+                    frameCounter++;
+                    if (isSessionActive && frameCounter % 5 == 0) { // Giảm tần suất quét xuống còn ~6 lần/giây để tiết kiệm CPU
                         try {
                             LuminanceSource source = new BufferedImageLuminanceSource(bufferedImage);
                             BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
-                            Result result = new MultiFormatReader().decode(bitmap);
+                            Result result = qrReader.decode(bitmap);
 
                             if (result != null) {
                                 isCameraActive = false; // Dừng quét QR

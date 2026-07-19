@@ -36,3 +36,6 @@ modifiedPom.xml
 images/
 # IDE specific folders
 .idea/
+
+# Database Credentials
+src/main/resources/database.properties

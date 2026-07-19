@@ -11,16 +11,17 @@ import javafx.scene.image.Image;
 import javafx.scene.image.ImageView;
 import org.bytedeco.javacv.*;
 import org.bytedeco.opencv.opencv_core.*;
-import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
 import javafx.concurrent.Task;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.net.URL;
-import java.nio.file.Paths;
 import java.util.ResourceBundle;
 
 import static org.bytedeco.opencv.global.opencv_imgcodecs.imwrite;
 import static org.bytedeco.opencv.global.opencv_imgproc.*;
+
+import service.FaceService;
+import java.util.List;
 
 public class EnrollmentController implements Initializable {
 
@@ -34,29 +35,22 @@ public class EnrollmentController implements Initializable {
     private Label lbCount;
 
     private OpenCVFrameGrabber grabber;
-    private CascadeClassifier faceDetector;
     private volatile boolean stopThread = false;
     private boolean isCapturing = false;
     private int captureCount = 0;
     private int userId = 0;
-    private final int MAX_SAMPLES = 100;
+    private final int MAX_SAMPLES = 15;
+
+    private final OpenCVFrameConverter.ToMat matConverter = new OpenCVFrameConverter.ToMat();
+    private final Java2DFrameConverter java2DConverter = new Java2DFrameConverter();
 
     @Override
     public void initialize(URL location, ResourceBundle resources) {
-        try {
-            String cascadePath = new File(getClass().getResource("/haarcascade_frontalface_default.xml").toURI()).getAbsolutePath();
-            faceDetector = new CascadeClassifier(cascadePath);
-        } catch (Exception e) {
-            e.printStackTrace();
-            System.err.println("Lỗi nghiêm trọng: Không thể tải file Haar Cascade.");
-            return;
-        }
-
         File datasetDir = new File("dataset");
         if (!datasetDir.exists()) {
             datasetDir.mkdirs();
         }
-
+        FaceService.getInstance();
         startCamera();
     }
 
@@ -66,85 +60,94 @@ public class EnrollmentController implements Initializable {
                 grabber = new OpenCVFrameGrabber(0);
                 grabber.start();
 
-                OpenCVFrameConverter.ToMat converterToMat = new OpenCVFrameConverter.ToMat();
+                FaceService faceService = FaceService.getInstance();
+                Scalar greenColor = new Scalar(0, 255, 0, 1);
 
                 while (!stopThread) {
                     Frame frame = grabber.grab();
                     if (frame == null) break;
 
-                    Mat colorImage = converterToMat.convert(frame);
-                    Mat grayImage = new Mat();
+                    try (Mat colorImage = matConverter.convert(frame);
+                         Mat grayImage = new Mat()) {
 
-                    cvtColor(colorImage, grayImage, COLOR_BGR2GRAY);
+                        if (colorImage == null || colorImage.empty()) continue;
 
-                    RectVector faces = new RectVector();
-                    faceDetector.detectMultiScale(grayImage, faces);
+                        cvtColor(colorImage, grayImage, COLOR_BGR2GRAY);
 
-                    for (int i = 0; i < faces.size(); i++) {
-                        Rect faceRect = faces.get(i);
+                        // Phát hiện khuôn mặt bằng Haar Cascade (tối ưu hóa scale = 0.5)
+                        List<FaceService.FaceRect> faces = faceService.detectFaces(grayImage, 0.5);
 
-                        rectangle(colorImage, faceRect, new Scalar(0, 255, 0, 1));
+                        for (FaceService.FaceRect faceRect : faces) {
+                            try (Rect rect = new Rect(faceRect.x, faceRect.y, faceRect.width, faceRect.height)) {
+                                rectangle(colorImage, rect, greenColor);
 
-                        if (isCapturing && captureCount < MAX_SAMPLES) {
-                            Mat faceToSave = new Mat(grayImage, faceRect);
-                            resize(faceToSave, faceToSave, new Size(200, 200));
-                            String savePath = "dataset/user." + userId + "." + captureCount + ".jpg";
-                            imwrite(savePath, faceToSave);
+                                if (isCapturing && captureCount < MAX_SAMPLES) {
+                                    // SFace huấn luyện trên ảnh màu BGR kích thước 112x112
+                                    try (Mat faceToSave = new Mat(colorImage, rect);
+                                         Mat resizedFace = new Mat()) {
+                                        resize(faceToSave, resizedFace, new Size(112, 112));
+                                        String savePath = "dataset/user." + userId + "." + captureCount + ".jpg";
+                                        imwrite(savePath, resizedFace);
 
-                            captureCount++;
-                            Platform.runLater(() -> lbCount.setText("Số ảnh đã chụp: " + captureCount));
+                                        captureCount++;
+                                        final int currentCount = captureCount;
+                                        Platform.runLater(() -> lbCount.setText("Số ảnh đã chụp: " + currentCount));
+                                    }
+                                }
+                            }
                         }
+
+                        if (captureCount >= MAX_SAMPLES) {
+                            isCapturing = false;
+
+                            Platform.runLater(() -> {
+                                lbCount.setText("Đã chụp xong! Đang trích xuất đặc trưng...");
+                                btnCapture.setDisable(true);
+                                btnCapture.setText("Đang trích xuất...");
+                            });
+
+                            Task<Boolean> trainingTask = new Task<>() {
+                                @Override
+                                protected Boolean call() throws Exception {
+                                    return faceService.trainModel();
+                                }
+                            };
+
+                            trainingTask.setOnSucceeded(e -> {
+                                boolean success = trainingTask.getValue();
+                                if (success) {
+                                    lbCount.setText("Đã lưu đặc trưng khuôn mặt! Sẵn sàng.");
+                                } else {
+                                    lbCount.setText("Lỗi khi trích xuất đặc trưng.");
+                                }
+                                btnCapture.setDisable(false);
+                                btnCapture.setText("Bắt đầu Chụp (Giữ 15 ảnh)");
+                            });
+
+                            trainingTask.setOnFailed(e -> {
+                                lbCount.setText("Lỗi hệ thống khi trích xuất đặc trưng.");
+                                btnCapture.setDisable(false);
+                                btnCapture.setText("Bắt đầu Chụp (Giữ 15 ảnh)");
+                            });
+
+                            new Thread(trainingTask).start();
+
+                            captureCount = 0;
+                        }
+
+                        Image fxImage = matToImage(colorImage);
+                        Platform.runLater(() -> camView.setImage(fxImage));
                     }
-
-                    if (captureCount >= MAX_SAMPLES) {
-                        isCapturing = false;
-
-                        Platform.runLater(() -> {
-                            lbCount.setText("Đã chụp xong! Đang huấn luyện mô hình...");
-                            btnCapture.setDisable(true);
-                            btnCapture.setText("Đang huấn luyện...");
-                        });
-
-                        Task<Boolean> trainingTask = new Task<>() {
-                            @Override
-                            protected Boolean call() throws Exception {
-                                return utility.FaceTrainer.trainModel();
-                            }
-                        };
-
-                        trainingTask.setOnSucceeded(e -> {
-                            boolean success = trainingTask.getValue();
-                            if (success) {
-                                lbCount.setText("Huấn luyện thành công! Sẵn sàng.");
-                            } else {
-                                lbCount.setText("Lỗi! Không thể huấn luyện mô hình.");
-                            }
-                            btnCapture.setDisable(false);
-                            btnCapture.setText("Bắt đầu Chụp (Giữ 100 ảnh)");
-                        });
-
-                        trainingTask.setOnFailed(e -> {
-                            lbCount.setText("Lỗi nghiêm trọng khi chạy Task huấn luyện.");
-                            btnCapture.setDisable(false);
-                            btnCapture.setText("Bắt đầu Chụp (Giữ 30 ảnh)");
-                        });
-
-                        new Thread(trainingTask).start();
-
-                        captureCount = 0;
-                    }
-
-                    Image fxImage = matToImage(colorImage);
-                    Platform.runLater(() -> camView.setImage(fxImage));
                 }
-            } catch (FrameGrabber.Exception e) {
+
+                greenColor.close();
+            } catch (Exception e) {
                 e.printStackTrace();
             } finally {
                 stopCamera();
             }
         }).start();
     }
-
 
     @FXML
     private void handleCaptureButton() {
@@ -162,9 +165,8 @@ public class EnrollmentController implements Initializable {
     }
 
     private Image matToImage(Mat mat) {
-        OpenCVFrameConverter.ToMat converter = new OpenCVFrameConverter.ToMat();
-        Frame frame = converter.convert(mat);
-        BufferedImage bufferedImage = new Java2DFrameConverter().convert(frame);
+        Frame frame = matConverter.convert(mat);
+        BufferedImage bufferedImage = java2DConverter.convert(frame);
         return SwingFXUtils.toFXImage(bufferedImage, null);
     }
 
@@ -178,5 +180,6 @@ public class EnrollmentController implements Initializable {
                 e.printStackTrace();
             }
         }
+        grabber = null;
     }
 }

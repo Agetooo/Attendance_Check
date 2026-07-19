@@ -23,7 +23,8 @@ public class tables {
                                 "email VARCHAR(255) UNIQUE NOT NULL, " +
                                 "contact VARCHAR(20) NOT NULL, " +
                                 "address VARCHAR(255) NOT NULL," +
-                                "avatar_path VARCHAR(255) NOT NULL"+
+                                "avatar_path VARCHAR(255) NOT NULL," +
+                                "face_embedding REAL[]" +
                                 ")"
                 );
             }

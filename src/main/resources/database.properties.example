@@ -1,0 +1,10 @@
+# --- CẤU HÌNH DATABASE LOCAL (Mặc định) ---
+#db.url=jdbc:postgresql://localhost:5432/detention?sslmode=disable
+#db.user=postgres
+#db.password=123456
+
+# --- CẤU HÌNH SUPABASE ---
+# Lưu ý: Thay thế bằng thông tin kết nối từ dự án Supabase của bạn
+db.url=jdbc:postgresql://<supabase-host>:5432/postgres?sslmode=require
+db.user=postgres
+db.password=<your-supabase-password>
