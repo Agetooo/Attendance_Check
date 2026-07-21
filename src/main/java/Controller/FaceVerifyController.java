@@ -85,110 +85,152 @@ public class FaceVerifyController implements Initializable {
 
         isCameraActive = true;
 
-        // 1. Thread xử lý khuôn mặt (Consumer)
         new Thread(() -> {
-            int verificationAttempts = 0;
-            FaceService faceService = FaceService.getInstance();
-
-            while (isCameraActive) {
-                Mat colorImage = nextFrameToProcess.getAndSet(null);
-                if (colorImage == null) {
+            int retries = 5;
+            boolean started = false;
+            while (retries > 0 && !started && isCameraActive) {
+                try {
+                    grabber = new OpenCVFrameGrabber(0);
+                    grabber.start();
+                    started = true;
+                    System.out.println("FaceVerifyController: Đã mở thành công camera!");
+                } catch (Exception e) {
+                    retries--;
+                    System.err.println("FaceVerifyController: Chưa mở được camera, thử lại sau 500ms... Lượt thử còn lại: " + retries);
+                    if (grabber != null) {
+                        try {
+                            grabber.release();
+                        } catch (Exception ignored) {}
+                        grabber = null;
+                    }
                     try {
-                        Thread.sleep(10);
-                    } catch (InterruptedException e) {
+                        Thread.sleep(500);
+                    } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
                     }
-                    continue;
-                }
-
-                try (Mat matToProcess = colorImage;
-                     Mat grayImage = new Mat()) {
-                    
-                    cvtColor(matToProcess, grayImage, COLOR_BGR2GRAY);
-
-                    // Sử dụng scale = 0.5 (thu nhỏ 2 lần) để tăng tốc độ phát hiện lên ~4 lần
-                    List<FaceService.FaceRect> faces = faceService.detectFaces(grayImage, 0.5);
-
-                    boolean foundMatchInFrame = false;
-                    boolean foundWrongPersonInFrame = false;
-
-                    for (FaceService.FaceRect faceRect : faces) {
-                        // Cắt khuôn mặt từ ảnh màu BGR gốc để đảm bảo trích xuất đặc trưng chính xác
-                        try (Rect rect = new Rect(faceRect.x, faceRect.y, faceRect.width, faceRect.height);
-                             Mat faceToRecognize = new Mat(matToProcess, rect);
-                             Mat resizedFace = new Mat()) {
-                            
-                            resize(faceToRecognize, resizedFace, new Size(112, 112));
-
-                            FaceService.PredictionResult result = faceService.predict(resizedFace);
-                            int predictedId = result.label;
-                            double conf = result.confidence;
-
-                            if (predictedId == this.userId && conf >= 0.36) {
-                                isCameraActive = false;
-                                foundMatchInFrame = true;
-                                Platform.runLater(() -> lbStatus.setText("Successfully"));
-                                handleAttendance();
-                                Thread.sleep(1000); // Giảm thời gian chờ xuống 1s để trải nghiệm mượt mà
-                                Platform.runLater(this::closeWindow);
-                                break;
-                            } else if (predictedId != this.userId && conf >= 0.36) {
-                                foundWrongPersonInFrame = true;
-                            }
-                        }
-                    }
-
-                    if (foundMatchInFrame) {
-                        break;
-                    }
-
-                    if (foundWrongPersonInFrame) {
-                        verificationAttempts++;
-                        final int currentAttempts = verificationAttempts;
-                        Platform.runLater(() -> lbStatus.setText("Wrong! (" + currentAttempts + "/5)"));
-                    } else if (faces.isEmpty()) {
-                        Platform.runLater(() -> lbStatus.setText("Put your face here!"));
-                    } else {
-                        Platform.runLater(() -> lbStatus.setText("Recognizing"));
-                    }
-
-                    if (verificationAttempts > 5) {
-                        isCameraActive = false;
-                        Platform.runLater(() -> DialogUtil.showError("Error", "Failed"));
-                        Thread.sleep(1000);
-                        Platform.runLater(this::closeWindow);
-                        break;
-                    }
-
-                } catch (Exception e) {
-                    e.printStackTrace();
                 }
             }
-        }).start();
 
-        // 2. Thread lấy khung hình từ Camera (Producer)
-        new Thread(() -> {
+            if (!started) {
+                Platform.runLater(() -> {
+                    DialogUtil.showError("Lỗi Camera", "Không thể truy cập camera. Vui lòng kiểm tra xem camera có bị ứng dụng khác sử dụng không.");
+                    closeWindow();
+                });
+                return;
+            }
+
             try {
-                grabber = new OpenCVFrameGrabber(0);
-                grabber.start();
+                FaceService faceService = FaceService.getInstance();
+                if (faceService.getUserCacheSize() == 0) {
+                    faceService.loadUserCache();
+                }
+                if (faceService.getUserCacheSize() == 0) {
+                    System.err.println("Cảnh báo: Bộ nhớ Embeddings trong CSDL rỗng (0 mẫu). Vui lòng vào màn hình Đăng ký để chụp mẫu khuôn mặt trước!");
+                    Platform.runLater(() -> lbStatus.setText("Chưa có dữ liệu khuôn mặt!"));
+                }
+
+                JavaFXFrameConverter fxConverter = new JavaFXFrameConverter();
+                int verificationAttempts = 0;
+                long lastProcessTime = 0;
 
                 while (isCameraActive) {
-                    Frame frame = grabber.grab();
-                    if (frame == null) break;
+                    Frame frame = null;
+                    try {
+                        frame = grabber.grab();
+                    } catch (Throwable e) {
+                        System.err.println("FaceVerifyController: Chưa sẵn sàng nhận khung hình (" + e.getMessage() + "), đang thử lại...");
+                        try {
+                            if (grabber != null) {
+                                grabber.release();
+                            }
+                        } catch (Exception ignored) {}
+                        grabber = null;
+                        Thread.sleep(300);
+                        try {
+                            grabber = new OpenCVFrameGrabber(0);
+                            grabber.start();
+                        } catch (Exception ignored) {}
+                        continue;
+                    }
+
+                    if (frame == null) {
+                        Thread.sleep(33);
+                        continue;
+                    }
 
                     // Cập nhật giao diện camera lập tức ở UI thread -> mượt 30fps
-                    Platform.runLater(() -> {
-                        camView.setImage(fxConverter.convert(frame));
-                    });
+                    Image fxImage = fxConverter.convert(frame);
+                    if (fxImage != null) {
+                        Platform.runLater(() -> camView.setImage(fxImage));
+                    }
 
-                    // Chuyển và nhân bản khung hình gửi sang Consumer thread
-                    try (Mat colorImage = converterToMat.convert(frame)) {
+                    // Tần suất nhận diện khuôn mặt: cứ 250ms xử lý 1 lần để giảm tải CPU/lag
+                    long currentTime = System.currentTimeMillis();
+                    if (currentTime - lastProcessTime > 250) {
+                        lastProcessTime = currentTime;
+
+                        Mat colorImage = converterToMat.convert(frame);
                         if (colorImage != null && !colorImage.empty()) {
-                            Mat newFrame = colorImage.clone();
-                            Mat oldFrame = nextFrameToProcess.getAndSet(newFrame);
-                            if (oldFrame != null) {
-                                oldFrame.close(); // Đóng frame cũ chưa kịp xử lý để chống rò rỉ bộ nhớ
+                            try (Mat grayImage = new Mat()) {
+                                cvtColor(colorImage, grayImage, COLOR_BGR2GRAY);
+
+                                // Sử dụng scale = 0.5 (thu nhỏ 2 lần) để tăng tốc độ phát hiện lên ~4 lần
+                                List<FaceService.FaceRect> faces = faceService.detectFaces(grayImage, 0.5);
+
+                                boolean foundMatchInFrame = false;
+                                boolean foundWrongPersonInFrame = false;
+
+                                for (FaceService.FaceRect faceRect : faces) {
+                                    // Cắt khuôn mặt từ ảnh màu BGR gốc để đảm bảo trích xuất đặc trưng chính xác
+                                    try (Rect rect = new Rect(faceRect.x, faceRect.y, faceRect.width, faceRect.height);
+                                         Mat faceToRecognize = new Mat(colorImage, rect);
+                                         Mat resizedFace = new Mat()) {
+                                        
+                                        resize(faceToRecognize, resizedFace, new Size(112, 112));
+
+                                        FaceService.PredictionResult result = faceService.predict(resizedFace);
+                                        int predictedId = result.label;
+                                        double conf = result.confidence;
+
+                                        System.out.println("Đang khớp mặt User [" + this.userId + "] | Kết quả khớp: ID=" + predictedId + " | Độ tương đồng: " + String.format("%.2f", conf));
+
+                                        if (predictedId == this.userId && conf >= 0.34) {
+                                            isCameraActive = false;
+                                            foundMatchInFrame = true;
+                                            Platform.runLater(() -> lbStatus.setText("Successfully"));
+                                            handleAttendance();
+                                            Thread.sleep(1000); // Giảm thời gian chờ xuống 1s để trải nghiệm mượt mà
+                                            Platform.runLater(this::closeWindow);
+                                            break;
+                                        } else if (predictedId != this.userId && conf >= 0.34) {
+                                            foundWrongPersonInFrame = true;
+                                        } else if (conf > 0) {
+                                            final double currentConf = conf;
+                                            Platform.runLater(() -> lbStatus.setText(String.format("Recognizing (%.0f%%)", currentConf * 100)));
+                                        }
+                                    }
+                                }
+
+                                if (foundMatchInFrame) {
+                                    break;
+                                }
+
+                                if (foundWrongPersonInFrame) {
+                                    verificationAttempts++;
+                                    final int currentAttempts = verificationAttempts;
+                                    Platform.runLater(() -> lbStatus.setText("Wrong! (" + currentAttempts + "/5)"));
+                                } else if (faces.isEmpty()) {
+                                    Platform.runLater(() -> lbStatus.setText("Put your face here!"));
+                                }
+
+                                if (verificationAttempts > 5) {
+                                    isCameraActive = false;
+                                    Platform.runLater(() -> DialogUtil.showError("Error", "Failed"));
+                                    Thread.sleep(1000);
+                                    Platform.runLater(this::closeWindow);
+                                    break;
+                                }
                             }
                         }
                     }
@@ -201,10 +243,6 @@ public class FaceVerifyController implements Initializable {
                 e.printStackTrace();
             } finally {
                 stopCameraInternal();
-                Mat skipped = nextFrameToProcess.getAndSet(null);
-                if (skipped != null) {
-                    skipped.close();
-                }
             }
         }).start();
     }

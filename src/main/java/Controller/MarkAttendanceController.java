@@ -48,6 +48,7 @@ import java.util.ResourceBundle;
 
 import org.bytedeco.javacv.Frame;
 import org.bytedeco.javacv.Java2DFrameConverter;
+import org.bytedeco.javacv.JavaFXFrameConverter;
 import org.bytedeco.javacv.OpenCVFrameGrabber;
 import utility.DialogUtil;
 
@@ -105,59 +106,48 @@ public class MarkAttendanceController implements Initializable {
         if (isCameraActive) return;
 
         new Thread(() -> {
+            String qrTextDetected = null;
             try {
-                if (grabber == null) {
-                    grabber = new OpenCVFrameGrabber(0);
+                if (grabber != null) {
+                    try {
+                        grabber.stop();
+                        grabber.release();
+                    } catch (Exception ignored) {}
+                    grabber = null;
                 }
+                grabber = new OpenCVFrameGrabber(0);
                 grabber.start();
                 isCameraActive = true;
                 int frameCounter = 0;
 
+                JavaFXFrameConverter fxConverter = new JavaFXFrameConverter();
+
                 while (isCameraActive) {
                     Frame frame = grabber.grab();
-                    if (frame == null) break;
+                    if (frame == null) {
+                        Thread.sleep(33);
+                        continue;
+                    }
 
-                    BufferedImage bufferedImage = converter.convert(frame);
-                    if (bufferedImage == null) continue;
-
-                    Image fxImage = SwingFXUtils.toFXImage(bufferedImage, null);
-                    Platform.runLater(() -> camView.setImage(fxImage));
+                    Image fxImage = fxConverter.convert(frame);
+                    if (fxImage != null) {
+                        Platform.runLater(() -> camView.setImage(fxImage));
+                    }
 
                     frameCounter++;
                     if (isSessionActive && frameCounter % 5 == 0) { // Giảm tần suất quét xuống còn ~6 lần/giây để tiết kiệm CPU
                         try {
-                            LuminanceSource source = new BufferedImageLuminanceSource(bufferedImage);
-                            BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
-                            Result result = qrReader.decode(bitmap);
+                            BufferedImage bufferedImage = converter.convert(frame);
+                            if (bufferedImage != null) {
+                                LuminanceSource source = new BufferedImageLuminanceSource(bufferedImage);
+                                BinaryBitmap bitmap = new BinaryBitmap(new HybridBinarizer(source));
+                                Result result = qrReader.decode(bitmap);
 
-                            if (result != null) {
-                                isCameraActive = false; // Dừng quét QR
-                                String qrText = result.getText();
-
-                                Platform.runLater(() -> {
-                                    setCamoff();
-                                    try {
-                                        Gson gson = new Gson();
-                                        Map<String, String> data = gson.fromJson(qrText, Map.class);
-                                        int id = Integer.parseInt(data.get("id"));
-                                        String name = data.get("name");
-                                        String email = data.get("email");
-
-                                        // Mở cửa sổ xác thực khuôn mặt
-                                        openFaceVerificationWindow(id, name, email);
-
-
-                                    } catch (Exception e) {
-                                        // Hiển thị chi tiết lỗi
-                                        String errorMsg = "Lỗi: " + e.getMessage();
-                                        System.err.println("Chi tiết lỗi QR: " + qrText); // In ra chuỗi QR
-                                        e.printStackTrace(); // In ra lỗi đầy đủ
-
-                                        DialogUtil.showError("Lỗi QR", errorMsg); // Hiển thị lỗi thật
-                                        if (isSessionActive) startQRCamera();
-                                    }
-                                });
-                                break;
+                                if (result != null) {
+                                    isCameraActive = false; // Dừng quét QR
+                                    qrTextDetected = result.getText();
+                                    break;
+                                }
                             }
                         } catch (NotFoundException e) {
                             // Bỏ qua, không tìm thấy QR
@@ -165,11 +155,34 @@ public class MarkAttendanceController implements Initializable {
                             e.printStackTrace();
                         }
                     }
+                    Thread.sleep(33); // Throttling nhẹ ở mức ~30fps để giảm tải CPU và tránh giật lag UI
                 }
             } catch (Exception e) {
                 e.printStackTrace();
             } finally {
                 stopCameraInternal();
+                if (qrTextDetected != null) {
+                    final String finalQrText = qrTextDetected;
+                    Platform.runLater(() -> {
+                        try {
+                            Gson gson = new Gson();
+                            Map<String, String> data = gson.fromJson(finalQrText, Map.class);
+                            int id = Integer.parseInt(data.get("id"));
+                            String name = data.get("name");
+                            String email = data.get("email");
+
+                            // Mở cửa sổ xác thực khuôn mặt
+                            openFaceVerificationWindow(id, name, email);
+
+                        } catch (Exception e) {
+                            String errorMsg = "Lỗi: " + e.getMessage();
+                            System.err.println("Chi tiết lỗi QR: " + finalQrText);
+                            e.printStackTrace();
+                            DialogUtil.showError("Lỗi QR", errorMsg);
+                            if (isSessionActive) startQRCamera();
+                        }
+                    });
+                }
             }
         }).start();
     }
@@ -179,7 +192,7 @@ public class MarkAttendanceController implements Initializable {
      */
     private void openFaceVerificationWindow(int id, String name, String email) {
         try {
-            // Đảm bảo đường dẫn này khớp với cấu trúc project của bạn
+            // Camera quét QR đã được giải phóng hoàn toàn từ finally block trước khi hàm này được gọi
             FXMLLoader loader = new FXMLLoader(getClass().getResource("/forms/FaceVerify.fxml"));
             Parent root = loader.load();
 
@@ -201,9 +214,10 @@ public class MarkAttendanceController implements Initializable {
                 startQRCamera(); // Bật lại camera QR để chờ người tiếp theo
             }
 
-        } catch (IOException e) {
+        } catch (Exception e) {
             e.printStackTrace();
-            DialogUtil.showError("Lỗi FXML", "Không thể mở cửa sổ xác thực khuôn mặt. Kiểm tra đường dẫn /View/FaceVerify.fxml");
+            DialogUtil.showError("Lỗi FXML", "Không thể mở cửa sổ xác thực khuôn mặt: " + e.getMessage());
+            if (isSessionActive) startQRCamera();
         }
     }
 
@@ -220,14 +234,14 @@ public class MarkAttendanceController implements Initializable {
         clock.play();
     }
 
-    private void stopCameraInternal() {
+    private synchronized void stopCameraInternal() {
         if (grabber != null) {
             try {
                 grabber.stop();
                 grabber.release();
             } catch (Exception e) { e.printStackTrace(); }
+            grabber = null;
         }
-        grabber = null;
         Platform.runLater(() -> setCamoff());
     }
 

@@ -55,6 +55,7 @@ public class EnrollmentController implements Initializable {
     }
 
     private void startCamera() {
+        stopThread = false;
         new Thread(() -> {
             try {
                 grabber = new OpenCVFrameGrabber(0);
@@ -62,82 +63,88 @@ public class EnrollmentController implements Initializable {
 
                 FaceService faceService = FaceService.getInstance();
                 Scalar greenColor = new Scalar(0, 255, 0, 1);
+                JavaFXFrameConverter fxConverter = new JavaFXFrameConverter();
 
                 while (!stopThread) {
                     Frame frame = grabber.grab();
-                    if (frame == null) break;
+                    if (frame == null) {
+                        Thread.sleep(33);
+                        continue;
+                    }
 
-                    try (Mat colorImage = matConverter.convert(frame);
-                         Mat grayImage = new Mat()) {
+                    Mat colorImage = matConverter.convert(frame);
+                    if (colorImage != null && !colorImage.empty()) {
+                        try (Mat grayImage = new Mat()) {
+                            cvtColor(colorImage, grayImage, COLOR_BGR2GRAY);
 
-                        if (colorImage == null || colorImage.empty()) continue;
+                            // Phát hiện khuôn mặt bằng Haar Cascade (tối ưu hóa scale = 0.75)
+                            List<FaceService.FaceRect> faces = faceService.detectFaces(grayImage, 0.75);
 
-                        cvtColor(colorImage, grayImage, COLOR_BGR2GRAY);
+                            for (FaceService.FaceRect faceRect : faces) {
+                                try (Rect rect = new Rect(faceRect.x, faceRect.y, faceRect.width, faceRect.height)) {
+                                    rectangle(colorImage, rect, greenColor, 3, LINE_8, 0);
 
-                        // Phát hiện khuôn mặt bằng Haar Cascade (tối ưu hóa scale = 0.5)
-                        List<FaceService.FaceRect> faces = faceService.detectFaces(grayImage, 0.5);
+                                    if (isCapturing && captureCount < MAX_SAMPLES) {
+                                        // SFace huấn luyện trên ảnh màu BGR kích thước 112x112
+                                        try (Mat faceToSave = new Mat(colorImage, rect);
+                                             Mat resizedFace = new Mat()) {
+                                            resize(faceToSave, resizedFace, new Size(112, 112));
+                                            String savePath = "dataset/user." + userId + "." + captureCount + ".jpg";
+                                            imwrite(savePath, resizedFace);
 
-                        for (FaceService.FaceRect faceRect : faces) {
-                            try (Rect rect = new Rect(faceRect.x, faceRect.y, faceRect.width, faceRect.height)) {
-                                rectangle(colorImage, rect, greenColor);
-
-                                if (isCapturing && captureCount < MAX_SAMPLES) {
-                                    // SFace huấn luyện trên ảnh màu BGR kích thước 112x112
-                                    try (Mat faceToSave = new Mat(colorImage, rect);
-                                         Mat resizedFace = new Mat()) {
-                                        resize(faceToSave, resizedFace, new Size(112, 112));
-                                        String savePath = "dataset/user." + userId + "." + captureCount + ".jpg";
-                                        imwrite(savePath, resizedFace);
-
-                                        captureCount++;
-                                        final int currentCount = captureCount;
-                                        Platform.runLater(() -> lbCount.setText("Số ảnh đã chụp: " + currentCount));
+                                            captureCount++;
+                                            final int currentCount = captureCount;
+                                            Platform.runLater(() -> lbCount.setText("Số ảnh đã chụp: " + currentCount));
+                                        }
                                     }
                                 }
                             }
+
+                            if (captureCount >= MAX_SAMPLES) {
+                                isCapturing = false;
+
+                                Platform.runLater(() -> {
+                                    lbCount.setText("Đã chụp xong! Đang trích xuất đặc trưng...");
+                                    btnCapture.setDisable(true);
+                                    btnCapture.setText("Đang trích xuất...");
+                                });
+
+                                Task<Boolean> trainingTask = new Task<>() {
+                                    @Override
+                                    protected Boolean call() throws Exception {
+                                        return faceService.trainModel();
+                                    }
+                                };
+
+                                trainingTask.setOnSucceeded(e -> {
+                                    boolean success = trainingTask.getValue();
+                                    if (success) {
+                                        lbCount.setText("Đã lưu đặc trưng khuôn mặt! Sẵn sàng.");
+                                    } else {
+                                        lbCount.setText("Lỗi khi trích xuất đặc trưng.");
+                                    }
+                                    btnCapture.setDisable(false);
+                                    btnCapture.setText("Bắt đầu Chụp (Giữ 15 ảnh)");
+                                });
+
+                                trainingTask.setOnFailed(e -> {
+                                    lbCount.setText("Lỗi hệ thống khi trích xuất đặc trưng.");
+                                    btnCapture.setDisable(false);
+                                    btnCapture.setText("Bắt đầu Chụp (Giữ 15 ảnh)");
+                                });
+
+                                new Thread(trainingTask).start();
+
+                                captureCount = 0;
+                            }
+
+                            Image fxImage = fxConverter.convert(frame);
+                            if (fxImage != null) {
+                                Platform.runLater(() -> camView.setImage(fxImage));
+                            }
                         }
-
-                        if (captureCount >= MAX_SAMPLES) {
-                            isCapturing = false;
-
-                            Platform.runLater(() -> {
-                                lbCount.setText("Đã chụp xong! Đang trích xuất đặc trưng...");
-                                btnCapture.setDisable(true);
-                                btnCapture.setText("Đang trích xuất...");
-                            });
-
-                            Task<Boolean> trainingTask = new Task<>() {
-                                @Override
-                                protected Boolean call() throws Exception {
-                                    return faceService.trainModel();
-                                }
-                            };
-
-                            trainingTask.setOnSucceeded(e -> {
-                                boolean success = trainingTask.getValue();
-                                if (success) {
-                                    lbCount.setText("Đã lưu đặc trưng khuôn mặt! Sẵn sàng.");
-                                } else {
-                                    lbCount.setText("Lỗi khi trích xuất đặc trưng.");
-                                }
-                                btnCapture.setDisable(false);
-                                btnCapture.setText("Bắt đầu Chụp (Giữ 15 ảnh)");
-                            });
-
-                            trainingTask.setOnFailed(e -> {
-                                lbCount.setText("Lỗi hệ thống khi trích xuất đặc trưng.");
-                                btnCapture.setDisable(false);
-                                btnCapture.setText("Bắt đầu Chụp (Giữ 15 ảnh)");
-                            });
-
-                            new Thread(trainingTask).start();
-
-                            captureCount = 0;
-                        }
-
-                        Image fxImage = matToImage(colorImage);
-                        Platform.runLater(() -> camView.setImage(fxImage));
                     }
+                    Thread.sleep(33);
                 }
 
                 greenColor.close();

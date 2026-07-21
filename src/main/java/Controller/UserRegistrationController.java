@@ -74,6 +74,7 @@ public class UserRegistrationController {
             String address = txtAddress.getText();
             if (address.isEmpty() || contact.isEmpty() || name.isEmpty()){
                 DialogUtil.showError("Not Enough Information","Please enter all the requested fields");
+                return;
             }
             String gender = radioMale.isSelected() ? "Male" : "Female";
             if(!radioFemale.isSelected()&&!radioMale.isSelected()){

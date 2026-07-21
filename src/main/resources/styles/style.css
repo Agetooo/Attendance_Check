@@ -1,199 +1,323 @@
-/* Gốc của giao diện */
+/* ==========================================================================
+   JAPANESE ZEN MINIMALIST ENTERPRISE UI STYLESHEET (和モダン・ミニマルデザイン)
+   Inspired by MUJI, Cybozu & SmartHR (Japan Enterprise Standard)
+   ========================================================================== */
+
+/* Root Window Background */
 .root {
-    -fx-background-color: linear-gradient(to bottom right, #EBF8FF, #BEE3F8);
-    -fx-font-family: 'Segoe UI', Arial, sans-serif;
+    -fx-background-color: linear-gradient(to bottom right, #F8FAFC, #F1F5F9);
+    -fx-font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Inter', 'Segoe UI', sans-serif;
+}
+
+/* Base Button Rule & Text Node Override for JavaFX Modena Skin */
+.button {
+    -fx-text-fill: #FFFFFF;
+}
+.button .text {
+    -fx-fill: #FFFFFF;
 }
 
 /* ==========================================================================
-   Typography & Containers
+   Typography & Headers
    ========================================================================== */
 
-/* Tiêu đề lớn của trang */
 .main-title {
-    -fx-font-size: 32px;
-    -fx-font-weight: 600;
-    -fx-text-fill: #2D3748;
+    -fx-font-size: 26px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #0F172A;
 }
 
-/* Khung trắng chính (dùng cho các form và khu vực nội dung) */
-.form-container {
-    -fx-background-color: rgba(255, 255, 255, 0.9);
-    -fx-background-radius: 20px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.08), 25, 0, 0, 10);
-}
-
-/* Tiêu đề nhỏ bên trong form */
 .form-title {
-    -fx-font-size: 24px;
-    -fx-font-weight: 600;
-    -fx-text-fill: #2D3748;
-    -fx-padding: 0 0 10px 0;
+    -fx-font-size: 20px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #1E293B;
+    -fx-padding: 0 0 8px 0;
 }
 
-/* Nhãn cho các ô nhập liệu */
 .form-label {
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #475569;
+    -fx-padding: 0 0 4px 2px;
+}
+
+.text {
+    -fx-fill: #334155;
     -fx-font-size: 14px;
     -fx-font-weight: 500;
-    -fx-text-fill: #4A5568;
-    -fx-padding: 0 0 0 2px;
 }
 
+.label {
+    -fx-text-fill: #1E293B;
+}
 
 /* ==========================================================================
-   Input Fields
+   Cards & Containers
    ========================================================================== */
 
-/* Style mặc định cho TẤT CẢ các ô TextField */
+.form-container {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F0;
+    -fx-border-width: 1px;
+    -fx-border-radius: 12px;
+    -fx-background-radius: 12px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.05), 15, 0, 0, 4);
+}
+
+.image-container {
+    -fx-padding: 16px;
+    -fx-background-color: #F8FAFC;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1.5px;
+    -fx-border-style: dashed;
+    -fx-border-radius: 12px;
+    -fx-background-radius: 12px;
+}
+
+.image-caption {
+    -fx-font-size: 12px;
+    -fx-text-fill: #64748B;
+    -fx-font-weight: 600;
+}
+
+.time-display {
+    -fx-background-color: #1E3A8A;
+    -fx-border-color: #1D4ED8;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-padding: 8px 18px;
+    -fx-font-size: 20px;
+    -fx-font-weight: 800;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-family: 'JetBrains Mono', 'Consolas', monospace;
+    -fx-effect: dropshadow(gaussian, rgba(30, 58, 138, 0.25), 10, 0, 0, 2);
+}
+.time-display .text {
+    -fx-fill: #FFFFFF;
+}
+
+/* ==========================================================================
+   Input Controls
+   ========================================================================== */
+
 .text-field {
     -fx-background-color: #FFFFFF;
     -fx-background-radius: 8px;
-    -fx-border-color: #E2E8F0;
-    -fx-border-width: 1.5px;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1px;
     -fx-border-radius: 8px;
-    -fx-padding: 8px 12px;
-    -fx-font-size: 14px;
-    -fx-prompt-text-fill: #A0AEC0;
+    -fx-padding: 9px 13px;
+    -fx-font-size: 13px;
+    -fx-font-weight: 500;
+    -fx-text-fill: #0F172A;
+    -fx-prompt-text-fill: #94A3B8;
 }
 
 .text-field:focused {
-    -fx-border-color: #3182CE;
-    -fx-effect: innershadow(gaussian, rgba(49, 130, 206, 0.1), 5, 0, 0, 0);
-}
-
-/* Nhóm input (Dành riêng cho trang Login) */
-.input-group {
+    -fx-border-color: #2563EB;
     -fx-background-color: #FFFFFF;
-    -fx-border-color: #E2E8F0;
-    -fx-border-width: 1.5px;
-    -fx-border-radius: 8px;
-    -fx-padding: 5px 12px;
+    -fx-effect: dropshadow(gaussian, rgba(37, 99, 235, 0.15), 8, 0, 0, 0);
 }
 
-/* GHI ĐÈ: Làm cho TextField "tàng hình" CHỈ KHI nó nằm bên trong .input-group */
-.input-group .text-field {
-    -fx-background-color: transparent;
-    -fx-border-color: transparent;
-    -fx-padding: 0;
-    -fx-effect: none;
+.radio-button {
+    -fx-text-fill: #334155;
+    -fx-font-size: 13px;
+    -fx-font-weight: 600;
+    -fx-cursor: hand;
 }
 
-.icon {
-    -fx-font-size: 16px;
-}
-
-
-/* ==========================================================================
-   Buttons
-   ========================================================================== */
-
-/* Nút bấm chính */
-.primary-button {
-    -fx-pref-height: 40px;
-    -fx-background-color: #3182CE;
+.radio-button .radio {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #94A3B8;
+    -fx-border-radius: 10px;
     -fx-background-radius: 10px;
-    -fx-text-fill: white;
-    -fx-font-size: 15px;
-    -fx-font-weight: bold;
-    -fx-cursor: hand;
 }
-.primary-button:hover { -fx-background-color: #2B6CB0; }
 
-/* Nút bấm phụ */
-.secondary-button {
-    -fx-pref-height: 35px;
-    -fx-background-color: #E2E8F0;
-    -fx-background-radius: 8px;
-    -fx-text-fill: #2D3748;
-    -fx-font-size: 14px;
-    -fx-font-weight: 500;
-    -fx-cursor: hand;
+.radio-button:selected .radio .dot {
+    -fx-background-color: #2563EB;
 }
-.secondary-button:hover { -fx-background-color: #CBD5E0; }
-
-/* Nút xóa */
-.delete-button {
-    -fx-pref-height: 35px;
-    -fx-background-color: #E53E3E;
-    -fx-background-radius: 8px;
-    -fx-text-fill: white;
-    -fx-font-size: 14px;
-    -fx-font-weight: 500;
-    -fx-cursor: hand;
-}
-.delete-button:hover { -fx-background-color: #C53030; }
-
 
 /* ==========================================================================
-   Dashboard Specific
+   Buttons & Navigation (Forced High Contrast White Text)
    ========================================================================== */
 
-/* Thanh điều hướng */
-.nav-bar {
-    -fx-background-color: white;
-    -fx-padding: 10px;
-    -fx-background-radius: 12px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.06), 15, 0, 0, 5);
+/* Nút chính (Dark Blue) - Chữ Trắng đậm */
+.primary-button,
+.primary-button:hover,
+.primary-button:focused,
+.primary-button:showing {
+    -fx-pref-height: 40px;
+    -fx-background-color: #1E3A8A;
+    -fx-background-radius: 8px;
+    -fx-text-fill: #FFFFFF !important;
+    -fx-font-size: 14px;
+    -fx-font-weight: 800;
+    -fx-cursor: hand;
+    -fx-effect: dropshadow(gaussian, rgba(30, 58, 138, 0.25), 10, 0, 0, 2);
+}
+.primary-button .text,
+.primary-button:hover .text {
+    -fx-fill: #FFFFFF !important;
+    -fx-font-weight: 800;
 }
 
-/* Nút trên thanh điều hướng */
+.primary-button:hover {
+    -fx-background-color: #2563EB;
+}
+
+/* Nút phụ (Royal Blue) - Chữ Trắng đậm */
+.secondary-button,
+.secondary-button:hover,
+.secondary-button:focused {
+    -fx-pref-height: 38px;
+    -fx-background-color: #2563EB;
+    -fx-border-color: #1D4ED8;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-text-fill: #FFFFFF !important;
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+    -fx-cursor: hand;
+}
+.secondary-button .text,
+.secondary-button:hover .text {
+    -fx-fill: #FFFFFF !important;
+    -fx-font-weight: 800;
+}
+
+.secondary-button:hover {
+    -fx-background-color: #1D4ED8;
+}
+
+/* Nút xóa (Red) - Chữ Trắng đậm */
+.delete-button,
+.delete-button:hover,
+.delete-button:focused {
+    -fx-pref-height: 38px;
+    -fx-background-color: #DC2626;
+    -fx-border-color: #B91C1C;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-text-fill: #FFFFFF !important;
+    -fx-font-size: 13px;
+    -fx-font-weight: 800;
+    -fx-cursor: hand;
+}
+.delete-button .text,
+.delete-button:hover .text {
+    -fx-fill: #FFFFFF !important;
+    -fx-font-weight: 800;
+}
+
+.delete-button:hover {
+    -fx-background-color: #B91C1C;
+}
+
+/* Navigation Bar Buttons */
+.nav-bar {
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 8px 12px;
+    -fx-background-radius: 10px;
+    -fx-border-color: #E2E8F0;
+    -fx-border-radius: 10px;
+    -fx-effect: dropshadow(gaussian, rgba(15, 23, 42, 0.04), 10, 0, 0, 2);
+}
+
 .nav-button {
     -fx-background-color: transparent;
-    -fx-text-fill: #4A5568;
-    -fx-font-size: 14px;
-    -fx-font-weight: 600;
-    -fx-padding: 10px 15px;
-    -fx-background-radius: 8px;
+    -fx-text-fill: #475569;
+    -fx-font-size: 13px;
+    -fx-font-weight: 700;
+    -fx-padding: 9px 16px;
+    -fx-background-radius: 6px;
     -fx-cursor: hand;
-    -fx-transition: all 0.2s;
+}
+.nav-button .text {
+    -fx-fill: #475569;
 }
 
 .nav-button:hover, .nav-button:focused {
-    -fx-background-color: #EDF2F7;
-    -fx-text-fill: #2B6CB0;
+    -fx-background-color: #1E3A8A;
+    -fx-text-fill: #FFFFFF !important;
+}
+.nav-button:hover .text, .nav-button:focused .text {
+    -fx-fill: #FFFFFF !important;
 }
 
-
 /* ==========================================================================
-   TableView Specific
+   TableView & Data Grids
    ========================================================================== */
 
 .table-view {
-    -fx-background-color: transparent;
+    -fx-background-color: #FFFFFF;
     -fx-border-color: #E2E8F0;
     -fx-border-radius: 10px;
     -fx-background-radius: 10px;
 }
-.table-view .column-header-background { -fx-background-color: #EDF2F7; -fx-background-radius: 10px 10px 0 0; }
-.table-view .column-header, .table-view .filler { -fx-background-color: transparent; -fx-font-size: 13px; -fx-font-weight: 600; -fx-text-fill: #4A5568; -fx-padding: 10px; }
-.table-view .table-row-cell { -fx-background-color: white; -fx-border-color: transparent; -fx-padding: 12px; -fx-font-size: 14px; }
-.table-view .table-row-cell:odd{ -fx-background-color: #F7FAFC; }
-.table-view .table-row-cell:hover { -fx-background-color: #E2E8F0; }
-.table-view .table-row-cell:selected { -fx-background-color: #3182CE; }
-.table-view .table-row-cell:selected .text { -fx-fill: white; }
 
-
-/* ==========================================================================
-   Image Specific
-   ========================================================================== */
-
-.image-container {
-    -fx-padding: 20px;
-    -fx-border-color: #E2E8F0;
-    -fx-border-width: 2px;
-    -fx-border-style: dashed;
-    -fx-border-radius: 15px;
+.table-view .column-header-background {
+    -fx-background-color: #F8FAFC;
+    -fx-background-radius: 10px 10px 0 0;
 }
-.image-caption {
+
+.table-view .column-header, .table-view .filler {
+    -fx-background-color: transparent;
+    -fx-font-size: 12px;
+    -fx-font-weight: 700;
+    -fx-text-fill: #475569;
+    -fx-padding: 10px 12px;
+    -fx-alignment: CENTER-LEFT;
+}
+
+.table-view .table-row-cell {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #F1F5F9;
+    -fx-border-width: 0 0 1px 0;
+    -fx-padding: 10px;
     -fx-font-size: 13px;
-    -fx-text-fill: #718096;
+    -fx-font-weight: 500;
+    -fx-text-fill: #1E293B;
 }
 
-.time-display {
-    -fx-background-color: white;
-    -fx-padding: 10px 20px;
-    -fx-font-size: 24px;
-    -fx-font-weight: 600;
-    -fx-text-fill: #2D3748;
-    -fx-background-radius: 10px;
-    -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.08), 10, 0, 0, 3);
+.table-view .table-row-cell:odd {
+    -fx-background-color: #F8FAFC;
+}
+
+.table-view .table-row-cell:hover {
+    -fx-background-color: #F1F5F9;
+}
+
+.table-view .table-row-cell:selected {
+    -fx-background-color: #2563EB;
+    -fx-border-color: #1D4ED8;
+    -fx-border-width: 1px;
+    -fx-text-fill: #FFFFFF !important;
+}
+
+.table-view .table-row-cell:selected .text {
+    -fx-fill: #FFFFFF !important;
+    -fx-font-weight: 800;
+}
+
+/* README Documentation Box */
+.readme-box {
+    -fx-background-color: #FFFFFF;
+    -fx-background-radius: 8px;
+    -fx-border-color: #CBD5E1;
+    -fx-border-width: 1px;
+    -fx-border-radius: 8px;
+    -fx-font-family: 'Consolas', 'JetBrains Mono', monospace;
+    -fx-font-size: 13px;
+    -fx-text-fill: #0F172A !important;
+}
+
+.readme-box .content {
+    -fx-background-color: #FFFFFF;
+}
+
+.readme-box .text {
+    -fx-fill: #0F172A !important;
 }

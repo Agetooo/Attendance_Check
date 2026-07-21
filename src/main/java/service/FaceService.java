@@ -1,5 +1,6 @@
 package service;
 
+import org.bytedeco.javacpp.indexer.FloatIndexer;
 import org.bytedeco.opencv.opencv_core.*;
 import org.bytedeco.opencv.opencv_objdetect.CascadeClassifier;
 import org.bytedeco.opencv.opencv_objdetect.FaceRecognizerSF;
@@ -71,7 +72,12 @@ public class FaceService {
         initDetector();
         downloadModelIfNeeded();
         loadModel();
-        loadUserCache();
+        
+        // Tải cache đặc trưng khuôn mặt bất đồng bộ từ CSDL để tránh block UI Thread khi khởi động
+        Thread cacheThread = new Thread(this::loadUserCache);
+        cacheThread.setName("FaceService-CacheLoader");
+        cacheThread.setDaemon(true);
+        cacheThread.start();
     }
 
     public static synchronized FaceService getInstance() {
@@ -165,14 +171,39 @@ public class FaceService {
                 
                 Array arr = rs.getArray("face_embedding");
                 if (arr != null) {
-                    Float[] boxedArray = (Float[]) arr.getArray();
-                    float[] floatArray = new float[boxedArray.length];
-                    for (int i = 0; i < boxedArray.length; i++) {
-                        floatArray[i] = boxedArray[i] == null ? 0f : boxedArray[i];
+                    Object arrayObj = arr.getArray();
+                    float[] floatArray = new float[128];
+                    if (arrayObj instanceof Float[]) {
+                        Float[] boxedArray = (Float[]) arrayObj;
+                        for (int i = 0; i < boxedArray.length && i < 128; i++) {
+                            floatArray[i] = boxedArray[i] == null ? 0f : boxedArray[i];
+                        }
+                    } else if (arrayObj instanceof Double[]) {
+                        Double[] boxedArray = (Double[]) arrayObj;
+                        for (int i = 0; i < boxedArray.length && i < 128; i++) {
+                            floatArray[i] = boxedArray[i] == null ? 0f : boxedArray[i].floatValue();
+                        }
+                    } else if (arrayObj instanceof float[]) {
+                        System.arraycopy((float[]) arrayObj, 0, floatArray, 0, Math.min(((float[]) arrayObj).length, 128));
+                    } else if (arrayObj instanceof double[]) {
+                        double[] src = (double[]) arrayObj;
+                        for (int i = 0; i < src.length && i < 128; i++) {
+                            floatArray[i] = (float) src[i];
+                        }
+                    } else if (arrayObj instanceof Object[]) {
+                        Object[] src = (Object[]) arrayObj;
+                        for (int i = 0; i < src.length && i < 128; i++) {
+                            if (src[i] instanceof Number) {
+                                floatArray[i] = ((Number) src[i]).floatValue();
+                            }
+                        }
                     }
 
                     Mat embMat = new Mat(1, 128, CV_32F);
-                    embMat.data().asByteBuffer().asFloatBuffer().put(floatArray);
+                    FloatIndexer indexer = embMat.createIndexer();
+                    for (int i = 0; i < floatArray.length && i < 128; i++) {
+                        indexer.put(0, i, floatArray[i]);
+                    }
 
                     userCache.add(new UserEmbedding(id, name, email, embMat));
                 }
@@ -184,6 +215,10 @@ public class FaceService {
         }
     }
 
+    public synchronized int getUserCacheSize() {
+        return userCache.size();
+    }
+
     public boolean isModelLoaded() {
         return isModelLoaded;
     }
@@ -191,7 +226,7 @@ public class FaceService {
     /**
      * Phát hiện khuôn mặt trong ảnh xám. Sử dụng kỹ thuật downscaling (spatial quantization) để tăng tốc độ.
      */
-    public List<FaceRect> detectFaces(Mat grayImage, double scale) {
+    public synchronized List<FaceRect> detectFaces(Mat grayImage, double scale) {
         if (faceDetector == null || grayImage == null || grayImage.empty()) {
             return Collections.emptyList();
         }
@@ -200,7 +235,7 @@ public class FaceService {
 
         if (scale >= 1.0) {
             try (RectVector faces = new RectVector()) {
-                faceDetector.detectMultiScale(grayImage, faces);
+                faceDetector.detectMultiScale(grayImage, faces, 1.15, 5, 0, new Size(30, 30), new Size(0, 0));
                 for (int i = 0; i < faces.size(); i++) {
                     try (Rect rect = faces.get(i)) {
                         facesList.add(new FaceRect(rect.x(), rect.y(), rect.width(), rect.height()));
@@ -210,12 +245,13 @@ public class FaceService {
         } else {
             int scaledW = (int) (grayImage.cols() * scale);
             int scaledH = (int) (grayImage.rows() * scale);
-            if (scaledW > 0 && scaledH > 0) {
+            int minFaceSize = Math.max(10, (int) (30 * scale));
+            if (scaledW > minFaceSize && scaledH > minFaceSize) {
                 try (Mat smallGray = new Mat();
                      RectVector faces = new RectVector()) {
                     
                     resize(grayImage, smallGray, new Size(scaledW, scaledH));
-                    faceDetector.detectMultiScale(smallGray, faces);
+                    faceDetector.detectMultiScale(smallGray, faces, 1.15, 5, 0, new Size(minFaceSize, minFaceSize), new Size(0, 0));
                     
                     for (int i = 0; i < faces.size(); i++) {
                         try (Rect rect = faces.get(i)) {
@@ -317,7 +353,10 @@ public class FaceService {
                             recognizerSF.feature(resized, liveFeature);
 
                             float[] emb = new float[128];
-                            liveFeature.data().asByteBuffer().asFloatBuffer().get(emb);
+                            FloatIndexer indexer = liveFeature.createIndexer();
+                            for (int i = 0; i < 128; i++) {
+                                emb[i] = indexer.get(0, i);
+                            }
 
                             for (int i = 0; i < 128; i++) {
                                 averageEmbedding[i] += emb[i];

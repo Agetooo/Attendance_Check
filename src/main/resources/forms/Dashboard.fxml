@@ -9,10 +9,10 @@
 <?import javafx.geometry.Insets?>
 <?import javafx.scene.control.Button?>
 <?import javafx.scene.control.Label?>
+<?import javafx.scene.control.TextArea?>
 <?import javafx.scene.layout.BorderPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
-<?import javafx.scene.text.Text?>
 
 <BorderPane prefHeight="768.0" prefWidth="1366.0" styleClass="root" stylesheets="@/styles/style.css" xmlns="http://javafx.com/javafx/8" xmlns:fx="http://javafx.com/fxml/1" fx:controller="Controller.DashboardController">
    <padding>
@@ -41,10 +41,13 @@
    </top>
 
    <center>
-      <VBox alignment="CENTER" spacing="10.0" styleClass="form-container">
+      <VBox spacing="15.0" styleClass="form-container">
+         <padding>
+            <Insets bottom="20.0" left="25.0" right="25.0" top="20.0" />
+         </padding>
          <children>
-            <Label styleClass="form-title" text="Welcome to the System" />
-            <Text text="Select an option from the navigation bar above to get started." />
+            <Label styleClass="form-title" text="System Overview &amp; Instructions (README)" />
+            <TextArea fx:id="txtReadme" editable="false" wrapText="true" VBox.vgrow="ALWAYS" styleClass="readme-box" />
          </children>
       </VBox>
    </center>
